@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 
-jobs:
+foijobs:
   qualidade:
     name: qualidade
     runs-on: ubuntu-latest
