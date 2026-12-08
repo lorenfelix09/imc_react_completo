@@ -2,15 +2,12 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createClient } from '@supabase/supabase-js';
 import './style.css';
+import { calculateBmi } from './bmi';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 const db = url && anonKey ? createClient(url, anonKey) : null;
 
-function category(bmi) {
-  return bmi < 18.5 ? 'Abaixo do peso' : bmi < 25 ? 'Peso adequado' : bmi < 30 ? 'Sobrepeso'
-    : bmi < 35 ? 'Obesidade grau I' : bmi < 40 ? 'Obesidade grau II' : 'Obesidade grau III';
-}
 function validPremium(profile) {
   return ['monthly', 'yearly'].includes(profile?.plan) &&
     !!profile?.plan_expires_at && Date.parse(profile.plan_expires_at) > Date.now();
@@ -127,14 +124,15 @@ function App() {
   }
   async function calculate(event) {
     event.preventDefault(); setMessage('');
-    const w = Number(weight.replace(',', '.'));
-    const h = Number(height.replace(',', '.'));
-    if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || w > 600 || h < 0.5 || h > 2.7) {
-      setMessage('Informe peso e altura válidos (altura em metros).'); return;
-    }
-    const bmi = Number((w / (h * h)).toFixed(2));
-    const classification = category(bmi);
-    setResult({ bmi, category: classification });
+    const calculated = calculateBmi(weight, height);
+
+if (!calculated) {
+  setMessage('Informe peso e altura válidos (altura em metros).');
+  return;
+}
+
+const { bmi, category: classification } = calculated;
+setResult(calculated);
     if (db && session) {
       const { data, error } = await db.from('bmi_records')
         .insert({ user_id: session.user.id, weight_kg: w, height_m: h, bmi, category: classification })
