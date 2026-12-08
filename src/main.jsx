@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createClient } from '@supabase/supabase-js';
 import './style.css';
-import { calculateBmi } from './bmi';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -123,22 +122,34 @@ function App() {
     if (error) setMessage(error.message);
   }
   async function calculate(event) {
-    event.preventDefault(); setMessage('');
-    const calculated = calculateBmi(weight, height);
-
-if (!calculated) {
-  setMessage('Informe peso e altura válidos (altura em metros).');
-  return;
-}
-
-const { bmi, category: classification } = calculated;
-setResult(calculated);
-    if (db && session) {
-      const { data, error } = await db.from('bmi_records')
-        .insert({ user_id: session.user.id, weight_kg: w, height_m: h, bmi, category: classification })
-        .select('id,weight_kg,height_m,bmi,category,created_at').single();
-      if (error) setMessage('Não foi possível salvar: ' + error.message);
-      else setHistory(prev => [data, ...prev].slice(0, 100));
+    event.preventDefault();
+    setMessage('');
+    const w = Number(weight.replace(',', '.'));
+    const h = Number(height.replace(',', '.'));
+    const usuario = session?.user?.id;
+    setResult(null);
+    try {
+      const response = await fetch('/api/imc', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ peso: w, altura: h }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.erro || 'Falha no cálculo');
+      if (sessionRef.current?.user?.id !== usuario) return;
+      const bmi = data.imc;
+      const classification = data.situacao;
+      setResult({ bmi, category: classification });
+      if (db && usuario) {
+        const { data: record, error } = await db.from('bmi_records')
+          .insert({ user_id: usuario, weight_kg: w, height_m: h, bmi, category: classification })
+          .select('id,weight_kg,height_m,bmi,category,created_at').single();
+        if (sessionRef.current?.user?.id !== usuario) return;
+        if (error) setMessage('Não foi possível salvar: ' + error.message);
+        else setHistory(prev => [record, ...prev].slice(0, 100));
+      }
+    } catch (error) {
+      setMessage(error.message || 'Não foi possível calcular o IMC.');
     }
   }
   async function checkout(plan) {
